@@ -6,7 +6,7 @@ const UMAP = {}; UNITS.forEach(u => UMAP[u.id] = u);
 const LESSONS = ['Vocabulaire', 'Grammaire', 'Situation', 'Dictée & oral'];
 const SKILLS = { vocab: 'Vocabulaire', grammar: 'Grammaire', listening: 'Compréhension orale', reading: 'Compréhension écrite', writing: 'Écriture & dictée', speaking: 'Expression orale' };
 const GOALS = [[15, 'Léger', '≈ 5 min'], [30, 'Régulier', '≈ 10 min'], [50, 'Sérieux', '≈ 15 min'], [80, 'Intensif', '≈ 25 min']];
-const DAY = 864e5, IV = [0, 1, 3, 7, 16, 35, 90], KEY = 'daily-english-v1', VERSION = '1.0';
+const DAY = 864e5, IV = [0, 1, 3, 7, 16, 35, 90], KEY = 'daily-english-v1', VERSION = '1.1';
 const $app = document.getElementById('app');
 
 /* ---------- utilitaires ---------- */
@@ -265,10 +265,11 @@ function quit() {
 /* ---------- rendu ---------- */
 function render() {
   const p = cur();
-  if (!data.profiles.length && !['welcome'].includes(st.screen)) st.screen = 'welcome';
-  else if (data.profiles.length && !p && st.screen !== 'pick') st.screen = 'pick';
-  else if (p && p.level == null && !['start', 'session', 'plres', 'welcome', 'pick'].includes(st.screen)) st.screen = 'start';
-  const V = { welcome, pick: pickScreen, start, home, path, review, stats, settings, session, done, plres }[st.screen] || home;
+  const free = ['welcome', 'signup', 'login', 'guest'];
+  if (!data.profiles.length && !free.includes(st.screen)) st.screen = 'welcome';
+  else if (data.profiles.length && !p && !free.includes(st.screen) && st.screen !== 'pick') st.screen = 'pick';
+  else if (p && p.level == null && !['start', 'session', 'plres', 'pick', ...free].includes(st.screen)) st.screen = 'start';
+  const V = { welcome, signup: signupScreen, login: loginScreen, guest: guestScreen, pick: pickScreen, start, home, path, review, stats, settings, session, done, plres }[st.screen] || home;
   const nav = ['home', 'path', 'review', 'stats', 'settings'].includes(st.screen);
   $app.className = nav ? '' : 'full';
   $app.innerHTML = V(p) + (nav ? navBar(p) : '') + (st.toast ? `<div class="toast">${esc(st.toast)}</div>` : '');
@@ -283,14 +284,44 @@ function navBar(p) {
 function welcome() {
   return `<div class="hero"><img class="logo" src="icons/icon-192.png" alt=""><h1>Daily English</h1><p class="muted">by AEK</p>
   <p style="margin-top:14px">L’anglais au quotidien, du niveau <b>A1</b> au niveau <b>C1</b>, avec un parcours <b>Business English</b>.</p></div>
-  <div class="card"><h2>Créer votre profil</h2><form class="form" data-f="create"><label>Prénom</label><input class="field" id="nm" maxlength="30" autocomplete="given-name" required>
-  <button class="btn wide" style="margin-top:14px" type="submit">Commencer</button></form></div>
-  ${syncCard(true)}${foot()}`;
+  <div class="card"><h2>Votre compte</h2><p class="small muted">Créez un compte gratuit pour sauvegarder votre progression et la retrouver sur tous vos appareils (Android, iPhone, iPad, ordinateur).</p>
+  ${accountsReady() ? `<button class="btn wide" style="margin-top:12px" data-a="gosignup">Créer un compte</button><button class="btn ghost wide" style="margin-top:8px" data-a="gologin">J’ai déjà un compte</button>` : `<p class="err">${accountsMsg()}</p>`}
+  <button class="btn line wide" style="margin-top:8px" data-a="goguest">Continuer sans compte</button>
+  <p class="small muted" style="margin-top:8px">Sans compte, la progression reste uniquement sur cet appareil.</p></div>${foot()}`;
+}
+const accountsReady = () => sync.on;
+const accountsMsg = () => !FB_CONFIG ? 'Les comptes seront disponibles très prochainement.' : 'Connexion au service de comptes impossible (vérifiez votre connexion Internet).';
+const backBtn = () => `<button class="x" data-a="back" aria-label="Retour">‹</button>`;
+function signupScreen() {
+  const g = st.linkGuest && data.profiles.find(p => p.id === st.linkGuest);
+  return `<div class="top">${backBtn()}<div class="brand">Daily <span>English</span></div><span style="width:38px"></span></div><h1>Créer un compte</h1>
+  ${g ? `<p class="small muted">La progression de <b>${esc(g.name)}</b> (${totalXP(g)} XP) sera enregistrée dans ce compte.</p>` : '<p class="small muted">Gratuit, sans publicité. Vos données ne sont visibles que par vous.</p>'}
+  <div class="card" style="margin-top:12px"><form class="form" data-f="signup"><label>Prénom</label><input class="field" id="su-name" maxlength="30" autocomplete="given-name" value="${esc(g ? g.name : '')}" required>
+  <label>E-mail</label><input class="field" id="su-mail" type="email" autocomplete="email" autocapitalize="off" required>
+  <label>Mot de passe (6 caractères minimum)</label><input class="field" id="su-pw" type="password" autocomplete="new-password" minlength="6" required>
+  ${sync.err ? `<p class="err">${esc(sync.err)}</p>` : ''}<button class="btn wide" style="margin-top:14px" type="submit"${sync.busy ? ' disabled' : ''}>${sync.busy ? 'Création du compte…' : 'Créer mon compte'}</button></form></div>
+  <button class="btn line wide" data-a="gologin">J’ai déjà un compte</button>`;
+}
+function loginScreen() {
+  return `<div class="top">${backBtn()}<div class="brand">Daily <span>English</span></div><span style="width:38px"></span></div><h1>Se connecter</h1>
+  <div class="card" style="margin-top:12px"><form class="form" data-f="login"><label>E-mail</label><input class="field" id="l-mail" type="email" autocomplete="username" autocapitalize="off" value="${esc(st.mail || '')}" required>
+  <label>Mot de passe</label><input class="field" id="l-pw" type="password" autocomplete="current-password" required>
+  ${sync.err ? `<p class="err">${esc(sync.err)}</p>` : ''}${sync.info ? `<p class="small" style="color:var(--ok)">${esc(sync.info)}</p>` : ''}
+  <button class="btn wide" style="margin-top:14px" type="submit"${sync.busy ? ' disabled' : ''}>${sync.busy ? 'Connexion…' : 'Se connecter'}</button></form>
+  <button class="btn line sm" style="margin-top:10px" data-a="forgot">Mot de passe oublié ?</button></div>
+  <button class="btn line wide" data-a="gosignup">Créer un compte</button>`;
+}
+function guestScreen() {
+  return `<div class="top">${backBtn()}<div class="brand">Daily <span>English</span></div><span style="width:38px"></span></div><h1>Profil sans compte</h1>
+  <p class="small muted">La progression restera sur cet appareil. Vous pourrez créer un compte plus tard pour la sauvegarder.</p>
+  <div class="card" style="margin-top:12px"><form class="form" data-f="create"><label>Prénom</label><input class="field" id="nm" maxlength="30" autocomplete="given-name" required autofocus>
+  <button class="btn wide" style="margin-top:14px" type="submit">Commencer</button></form></div>`;
 }
 function pickScreen() {
   return `<div class="hero"><img class="logo" src="icons/icon-192.png" alt=""><h1>Qui apprend aujourd’hui ?</h1></div><div class="card list">
-  ${data.profiles.map(p => `<div class="it"><div class="avatar">${esc(p.name[0].toUpperCase())}</div><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.level != null ? 'Niveau ' + LEVELS[p.level].id : 'Niveau à définir'} · série ${streak(p)} j</div></div><button class="btn sm" data-a="use" data-v="${p.id}">Choisir</button></div>`).join('')}
-  </div><button class="btn ghost wide" data-a="addprof">+ Nouveau profil</button>${foot()}`;
+  ${data.profiles.map(p => `<div class="it"><div class="avatar">${esc(p.name[0].toUpperCase())}</div><div class="grow"><b>${esc(p.name)}</b><div class="small muted">${p.uid ? '☁️ ' + esc(p.email || 'compte') : 'Sans compte (cet appareil)'} · ${p.level != null ? 'Niveau ' + LEVELS[p.level].id : 'niveau à définir'}</div></div><button class="btn sm" data-a="use" data-v="${p.id}">Choisir</button></div>`).join('')}
+  </div>${sync.user ? '' : `<button class="btn wide" data-a="gologin">Se connecter à un compte</button><button class="btn ghost wide" style="margin-top:8px" data-a="gosignup">Créer un compte</button>`}
+  <button class="btn line wide" style="margin-top:8px" data-a="goguest">+ Profil sans compte</button>${foot()}`;
 }
 function start(p) {
   return `<div class="top"><div class="brand">Daily <span>English</span></div></div><h1>Bienvenue ${esc(p.name)} 👋</h1>
@@ -316,6 +347,7 @@ function home(p) {
   ${cont}
   <div class="card"><div class="row"><div class="grow"><h3>Révision intelligente</h3><p class="small muted">${n ? `${n} élément${n > 1 ? 's' : ''} à revoir aujourd’hui (erreurs et mots appris).` : 'Rien à revoir pour le moment.'}</p></div>
   <button class="btn ${n ? '' : 'ghost'} sm" data-a="review"${n ? '' : ' disabled'}>Réviser</button></div></div>
+  ${!p.uid && accountsReady() && totalXP(p) > 0 ? `<div class="card" style="border-color:var(--accent)"><div class="row"><div class="grow"><h3>Sauvegardez votre progression</h3><p class="small muted">Créez un compte gratuit pour ne rien perdre et continuer sur vos autres appareils.</p></div><button class="btn sm" data-a="savegrogress">Créer un compte</button></div></div>` : ''}
   ${!p.tested ? `<div class="card"><div class="row"><div class="grow"><h3>Test de niveau</h3><p class="small muted">Vérifiez votre niveau en 5 minutes.</p></div><button class="btn ghost sm" data-a="placement">Faire le test</button></div></div>` : ''}
   <div class="kpi"><div><b>${wordsLearned(p)}</b><span>mots appris</span></div><div><b>${lessonsDone(p)}</b><span>leçons faites</span></div><div><b>${levelProgress(p, p.level)}%</b><span>du niveau ${LEVELS[p.level].id}</span></div></div>
   ${foot()}`;
@@ -350,7 +382,7 @@ function stats(p) {
 }
 function settings(p) {
   return `${topBar(p, 'Profil')}<div class="card"><div class="row"><div class="avatar">${esc(p.name[0].toUpperCase())}</div><div class="grow">${st.editName ? `<form data-f="rename" class="row"><input class="field" id="rn" value="${esc(p.name)}" maxlength="30" autofocus><button class="btn sm" type="submit">OK</button></form>` : `<b>${esc(p.name)}</b><div class="small muted">Niveau ${LEVELS[p.level].id} · ${totalXP(p)} XP</div>`}</div>${st.editName ? '' : '<button class="btn ghost sm" data-a="editname">Renommer</button>'}</div>
-  <div class="acts"><button class="btn ghost sm" data-a="switch">Changer de profil</button><button class="btn ghost sm" data-a="addprof">+ Nouveau profil</button></div></div>
+  <div class="acts"><button class="btn ghost sm" data-a="switch">Changer de profil</button></div></div>
   <div class="card"><h3>Niveau</h3><select class="field" data-c="level" style="margin-top:8px">${LEVELS.map((l, i) => `<option value="${i}" ${i === p.level ? 'selected' : ''}>${l.id} · ${l.name}</option>`).join('')}</select>
   <div class="acts"><button class="btn line sm" data-a="placement">Refaire le test de niveau</button></div></div>
   <div class="card"><h3>Voix et prononciation</h3><p class="small muted">Accent</p><div class="seg">${[['en-GB', '🇬🇧 Britannique'], ['en-US', '🇺🇸 Américain']].map(a => `<button class="${p.accent === a[0] ? 'on' : ''}" data-a="accent" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
@@ -360,8 +392,8 @@ function settings(p) {
   <p class="small muted" style="margin-top:8px">Astuce : chaque audio a un bouton « lent ». Les voix dépendent de l’appareil (iPhone : Réglages › Accessibilité › Contenu énoncé › Voix pour en ajouter).</p></div>
   <div class="card"><h3>Objectif quotidien</h3><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px">${GOALS.map(g => `<button class="lvl" style="margin:0" data-a="goal" data-v="${g[0]}"><div><b>${g[1]}</b><div class="small muted">${g[0]} XP · ${g[2]}</div></div>${p.goal === g[0] ? '<span style="margin-left:auto;color:var(--accent)">✔</span>' : ''}</button>`).join('')}</div>
   <div class="row" style="margin-top:14px"><div class="grow"><b>Priorité Business English</b><div class="small muted">Les unités business passent en premier dans « Continuer ».</div></div><button class="switch ${p.biz ? 'on' : ''}" data-a="biz" aria-label="Priorité business"></button></div></div>
-  ${syncCard()}
-  <div class="card"><h3>Données</h3><div class="acts"><button class="btn danger sm" data-a="resetprog">Remettre à zéro la progression</button><button class="btn danger sm" data-a="delprof">Supprimer ce profil</button></div></div>${foot()}`;
+  ${accountCard(p)}
+  <div class="card"><h3>Données</h3><div class="acts"><button class="btn danger sm" data-a="resetprog">Remettre à zéro la progression</button>${p.uid ? '<button class="btn danger sm" data-a="delaccount">Supprimer mon compte</button>' : '<button class="btn danger sm" data-a="delprof">Supprimer ce profil</button>'}</div></div>${foot()}`;
 }
 function sessHead(s) {
   const tot = s.kind === 'placement' ? s.total : s.items.length, done = s.kind === 'placement' ? s.hist.length : s.i;
@@ -410,7 +442,7 @@ function session() {
 function dialogBlock(u, intro) {
   return `<h1>Situation : ${esc(u.d.t)}</h1><p class="muted small">Écoutez d’abord sans lire, puis affichez le texte si besoin.</p>
   <div class="acts"><button class="btn" data-a="dialog">▶ Écouter le dialogue</button><button class="btn ghost" data-a="dialogslow">Lentement</button><button class="btn line" data-a="showtext">${st.showText ? 'Masquer' : 'Afficher'} le texte</button></div>
-  <div class="card ${st.showText ? '' : 'blur'}" style="margin-top:12px">${u.d.l.map(l => { const m = l.match(/^([A-C]):\s*(.*)$/); return `<div class="line ${m[1]}"><b>${m[1] === 'A' ? 'Speaker A' : m[1] === 'B' ? 'Speaker B' : 'Speaker C'}</b><span>${esc(m[2])}</span> ${st.showText ? sayMini(m[2]) : ''}</div>`; }).join('')}</div>`;
+  <div class="card ${st.showText ? '' : 'blur'}" style="margin-top:12px">${u.d.l.map(l => { const m = l.match(/^([A-C]):\s*(.*)$/); return `<div class="dl ${m[1]}"><b>${m[1] === 'A' ? 'Speaker A' : m[1] === 'B' ? 'Speaker B' : 'Speaker C'}</b><span>${esc(m[2])}</span> ${st.showText ? sayMini(m[2]) : ''}</div>`; }).join('')}</div>`;
 }
 function feedback(ex) {
   const a = st.ans, ok = a.ok; let body = '';
@@ -458,7 +490,13 @@ function act(a, el) {
   switch (a) {
     case 'nav': if (v === 'path') st.tab = null; return go(v);
     case 'use': data.cur = v; save(); return go('home');
-    case 'addprof': { const n = prompt('Prénom du nouveau profil :'); if (n && n.trim()) { const np = newProfile(n.trim().slice(0, 30)); data.profiles.push(np); data.cur = np.id; touch(np); go('start'); } return; }
+    case 'goguest': return go('guest');
+    case 'gosignup': sync.err = ''; st.linkGuest = st.screen === 'pick' || st.screen === 'welcome' ? null : st.linkGuest; return go('signup');
+    case 'gologin': sync.err = ''; sync.info = ''; return go('login');
+    case 'savegrogress': sync.err = ''; st.linkGuest = p.id; return go('signup');
+    case 'back': sync.err = ''; sync.info = ''; st.linkGuest = null; return go(cur() ? 'settings' : data.profiles.length ? 'pick' : 'welcome');
+    case 'forgot': return forgot();
+    case 'delaccount': return deleteAccount();
     case 'switch': data.cur = null; save(); return go('pick');
     case 'placement': return startPlacement();
     case 'setlevel': case 'acceptlvl': p.level = +v; if (a === 'acceptlvl') p.tested = true; st.tab = null; touch(p); toast('Niveau ' + LEVELS[+v].id + ' sélectionné'); return go('home');
@@ -486,8 +524,8 @@ function act(a, el) {
     case 'biz': p.biz = !p.biz; touch(p); return render();
     case 'editname': st.editName = true; return render();
     case 'resetprog': if (confirm('Effacer toute la progression de ' + p.name + ' ? (XP, leçons, révisions)')) { Object.assign(p, { days: {}, done: {}, srs: {}, skills: {} }); touch(p); toast('Progression remise à zéro'); } return;
-    case 'delprof': if (confirm('Supprimer définitivement le profil ' + p.name + ' ?')) { data.profiles = data.profiles.filter(x => x.id !== p.id); data.cur = null; save(); deleteRemote(p.id); go(data.profiles.length ? 'pick' : 'welcome'); } return;
-    case 'logout': if (sync.auth) sync.authM.signOut(sync.auth); return;
+    case 'delprof': if (confirm('Supprimer définitivement le profil ' + p.name + ' ?')) { data.profiles = data.profiles.filter(x => x.id !== p.id); data.cur = null; save(); go(data.profiles.length ? 'pick' : 'welcome'); } return;
+    case 'logout': return logout();
   }
 }
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; act(el.dataset.a, el); });
@@ -503,66 +541,123 @@ document.addEventListener('submit', e => {
   if (f.dataset.f === 'create') { const n = document.getElementById('nm').value.trim(); if (!n) return; const np = newProfile(n.slice(0, 30)); data.profiles.push(np); data.cur = np.id; touch(np); go('start'); }
   if (f.dataset.f === 'rename') { const p = cur(), n = document.getElementById('rn').value.trim(); if (n) { p.name = n.slice(0, 30); touch(p); } st.editName = false; render(); }
   if (f.dataset.f === 'login') login(document.getElementById('l-mail').value.trim(), document.getElementById('l-pw').value);
+  if (f.dataset.f === 'signup') signup(document.getElementById('su-name').value.trim(), document.getElementById('su-mail').value.trim(), document.getElementById('su-pw').value);
 });
 
-/* ---------- synchronisation Firebase (optionnelle) ---------- */
-const FB_CONFIG = { apiKey: 'AIzaSyDqvkat1bjA5lqduCaEag8LNjxXgQ-NCV8', authDomain: 'mes-enfants-b56d4.firebaseapp.com', projectId: 'mes-enfants-b56d4', storageBucket: 'mes-enfants-b56d4.firebasestorage.app', messagingSenderId: '522396291185', appId: '1:522396291185:web:6886c9f243d2aeb1d90bd0' };
-const FAMILY_ID = 'famille', COL = 'daily-english';
-const sync = { on: false, user: null, ready: false, last: {}, timer: null, err: '', busy: false };
-const strip = p => { const { updatedAt, syncedAt, ...r } = p; return JSON.stringify(r); };
-const dref = id => sync.fs.doc(sync.db, 'families', FAMILY_ID, COL, id);
-function schedulePush() { if (!sync.user || !sync.ready) return; clearTimeout(sync.timer); sync.timer = setTimeout(pushAll, 1000); }
-function pushAll() {
-  if (!sync.user) return;
-  data.profiles.forEach((p, i) => { p.order = i; const j = strip(p); if (sync.last[p.id] !== j) { sync.last[p.id] = j; p.syncedAt = 1; sync.fs.setDoc(dref(p.id), JSON.parse(JSON.stringify(p))).catch(e => { console.warn(e); sync.err = 'Écriture refusée par Firebase : vérifiez les règles de sécurité.'; }); } });
-  save();
+/* ---------- comptes utilisateurs (Firebase Authentication + Firestore) ----------
+   Chaque compte a son propre document users/{uid}, lisible et modifiable par lui seul (règles Firestore). */
+const FB_CONFIG = null; // ← configuration du projet Firebase dédié « daily-english »
+const sync = { on: false, user: null, ready: false, lastJ: '', timer: null, err: '', info: '', busy: false, unsub: null, pendingName: null, link: null };
+const strip = p => { const { updatedAt, syncedAt, order, ...r } = p; return JSON.stringify(r); };
+const accProfile = () => sync.user ? data.profiles.find(p => p.uid === sync.user.uid) : null;
+const uref = uid => sync.fs.doc(sync.db, 'users', uid);
+const AUTH_ERR = {
+  'auth/email-already-in-use': 'Un compte existe déjà avec cet e-mail. Connectez-vous.',
+  'auth/invalid-email': 'Adresse e-mail invalide.',
+  'auth/weak-password': 'Mot de passe trop court (6 caractères minimum).',
+  'auth/invalid-credential': 'E-mail ou mot de passe incorrect.', 'auth/wrong-password': 'E-mail ou mot de passe incorrect.', 'auth/user-not-found': 'Aucun compte avec cet e-mail.',
+  'auth/too-many-requests': 'Trop de tentatives. Réessayez dans quelques minutes.',
+  'auth/network-request-failed': 'Pas de connexion Internet.',
+  'auth/requires-recent-login': 'Par sécurité, déconnectez-vous puis reconnectez-vous avant de supprimer le compte.'
+};
+const authErr = e => AUTH_ERR[(e && e.code) || ''] || 'Erreur (' + ((e && e.code) || 'inconnue') + ').';
+function schedulePush() { if (!sync.user || !sync.ready) return; clearTimeout(sync.timer); sync.timer = setTimeout(push, 800); }
+function push() {
+  const p = accProfile(); if (!p) return; const j = strip(p); if (j === sync.lastJ) return; sync.lastJ = j;
+  p.email = sync.user.email; p.syncedAt = 1;
+  sync.fs.setDoc(uref(sync.user.uid), JSON.parse(JSON.stringify(p))).catch(e => { console.warn(e); sync.lastJ = ''; sync.err = 'Sauvegarde refusée par le serveur (' + (e.code || 'erreur') + ').'; render(); });
 }
-function deleteRemote(id) { if (sync.user && sync.fs) sync.fs.deleteDoc(dref(id)).catch(() => {}); delete sync.last[id]; }
-function merge(remote, first) {
-  const ids = Object.keys(remote), busy = st.screen === 'session';
-  ids.forEach(k => {
-    const r = remote[k]; let i = data.profiles.findIndex(p => p.id === k);
-    if (i < 0 && first) { i = data.profiles.findIndex(p => !p.syncedAt && p.name.trim().toLowerCase() === String(r.name || '').trim().toLowerCase()); if (i >= 0) { const l = data.profiles[i]; if (totalXP(l) > totalXP(r)) { if (data.cur === l.id) data.cur = r.id; l.id = r.id; l.updatedAt = Date.now(); return; } if (data.cur === l.id) data.cur = r.id; data.profiles[i] = r; sync.last[k] = strip(r); return; } }
-    if (i < 0) { data.profiles.push(r); sync.last[k] = strip(r); }
-    else if ((r.updatedAt || 0) > (data.profiles[i].updatedAt || 0) && !(busy && data.cur === k)) { data.profiles[i] = r; sync.last[k] = strip(r); }
-    else if (first) sync.last[k] = strip(r) === strip(data.profiles[i]) ? strip(r) : '';
-  });
-  if (!first) data.profiles = data.profiles.filter(p => !p.syncedAt || remote[p.id]);
-  data.profiles.sort((a, b) => (a.order || 0) - (b.order || 0));
-  if (data.cur && !cur()) data.cur = null;
-  save(); pushAll();
+function afterLogin() {
+  const p = accProfile(); sync.busy = false; st.linkGuest = null;
+  if (p) { data.cur = p.id; save(); if (['login', 'signup', 'welcome', 'pick', 'guest'].includes(st.screen)) { toast('Connecté : progression sauvegardée'); go(p.level == null ? 'start' : 'home'); } }
 }
-function listen() {
+function listenUser(u) {
   sync.ready = false;
-  sync.unsub = sync.fs.onSnapshot(sync.fs.collection(sync.db, 'families', FAMILY_ID, COL), { includeMetadataChanges: true }, snap => {
-    const remote = {}; snap.forEach(d => { remote[d.id] = d.data(); });
-    if (!sync.ready) { if (snap.metadata.fromCache && !Object.keys(remote).length) return; sync.ready = true; merge(remote, true); } else merge(remote, false);
-    sync.err = ''; if (['home', 'pick', 'settings', 'welcome', 'stats', 'path', 'review'].includes(st.screen)) render();
-  }, err => { console.warn(err); sync.err = 'Accès refusé par Firebase : vérifiez les règles de sécurité (collection « daily-english »).'; render(); });
+  sync.unsub = sync.fs.onSnapshot(uref(u.uid), { includeMetadataChanges: true }, snap => {
+    const r = snap.exists() ? snap.data() : null;
+    if (!sync.ready) {
+      if (!r && snap.metadata.fromCache) return; // attendre la réponse du serveur avant de créer quoi que ce soit
+      sync.ready = true; let local = accProfile();
+      if (!r) { // compte sans données : on y rattache le profil invité choisi, sinon on crée un profil
+        if (!local) {
+          const g = sync.link && data.profiles.find(p => p.id === sync.link && !p.uid);
+          if (g) { local = g; local.uid = u.uid; if (sync.pendingName) local.name = sync.pendingName; }
+          else { local = newProfile(sync.pendingName || u.displayName || (u.email || 'Moi').split('@')[0]); local.uid = u.uid; data.profiles.push(local); }
+        }
+        local.updatedAt = Date.now(); sync.lastJ = ''; save(); push();
+      } else if (local && (local.updatedAt || 0) > (r.updatedAt || 0)) { sync.lastJ = ''; push(); }
+      else {
+        const np = Object.assign({}, r, { uid: u.uid });
+        const i = local ? data.profiles.indexOf(local) : -1; if (i >= 0) data.profiles[i] = np; else data.profiles.push(np);
+        sync.lastJ = strip(np); save();
+      }
+      sync.link = null; sync.pendingName = null; afterLogin(); return;
+    }
+    const local = accProfile();
+    if (r && local && (r.updatedAt || 0) > (local.updatedAt || 0) && !(st.screen === 'session' && data.cur === local.id)) {
+      const np = Object.assign({}, r, { uid: u.uid, id: local.id }); data.profiles[data.profiles.indexOf(local)] = np; sync.lastJ = strip(np); save();
+      if (st.screen !== 'session') render();
+    }
+  }, err => { console.warn(err); sync.busy = false; sync.err = 'Accès aux données refusé (' + (err.code || 'erreur') + ').'; render(); });
 }
 async function startSync() {
+  if (!FB_CONFIG) return;
   try {
     const base = 'https://www.gstatic.com/firebasejs/10.12.2/';
     const [appM, authM, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
-    const app = appM.initializeApp(FB_CONFIG), auth = authM.getAuth(app); let db;
+    const app = appM.initializeApp(FB_CONFIG), auth = authM.getAuth(app); auth.languageCode = 'fr'; let db;
     try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); } catch (e) { db = fs.getFirestore(app); }
     Object.assign(sync, { fs, db, auth, authM, on: true });
-    authM.onAuthStateChanged(auth, u => { sync.user = u; if (sync.unsub) { sync.unsub(); sync.unsub = null; } sync.ready = false; if (u) listen(); if (st.screen !== 'session') render(); });
+    authM.onAuthStateChanged(auth, u => {
+      if (sync.unsub) { sync.unsub(); sync.unsub = null; }
+      sync.user = u; sync.ready = false; if (u) listenUser(u);
+      if (st.screen !== 'session') render();
+    });
     if (st.screen !== 'session') render();
-  } catch (e) { sync.on = false; }
+  } catch (e) { console.warn(e); sync.on = false; }
+}
+async function signup(name, mail, pw) {
+  if (!sync.on || sync.busy) return; if (!name) { sync.err = 'Indiquez votre prénom.'; return render(); }
+  sync.err = ''; sync.busy = true; sync.pendingName = name.slice(0, 30); sync.link = st.linkGuest || null; render();
+  try { const c = await sync.authM.createUserWithEmailAndPassword(sync.auth, mail, pw); try { await sync.authM.updateProfile(c.user, { displayName: sync.pendingName }); } catch (e) {} }
+  catch (e) { sync.busy = false; sync.err = authErr(e); render(); }
 }
 async function login(mail, pw) {
-  if (!sync.on) return; sync.err = ''; sync.busy = true; render();
-  try { await sync.authM.signInWithEmailAndPassword(sync.auth, mail, pw); toast('Connecté : synchronisation activée'); }
-  catch (e) { sync.err = /invalid|wrong|user-not-found/.test(e.code || '') ? 'E-mail ou mot de passe incorrect.' : 'Connexion impossible (' + (e.code || 'erreur') + ').'; }
-  sync.busy = false; render();
+  if (!sync.on || sync.busy) return; sync.err = ''; sync.info = ''; sync.busy = true; st.mail = mail;
+  const c = cur(); sync.link = c && !c.uid ? c.id : null; sync.pendingName = null; render();
+  try { await sync.authM.signInWithEmailAndPassword(sync.auth, mail, pw); }
+  catch (e) { sync.busy = false; sync.err = authErr(e); render(); }
 }
-function syncCard(welcomeMode) {
-  if (!sync.on) return welcomeMode ? '' : `<div class="card"><h3>☁️ Synchronisation</h3><p class="small muted">Indisponible ici (hors connexion ou aperçu). Ouvrez l’appli depuis son lien GitHub Pages.</p></div>`;
-  if (sync.user) return `<div class="card"><h3>☁️ Synchronisation activée</h3><p class="small muted">Profils et progrès partagés entre vos appareils · ${esc(sync.user.email || '')}</p>${sync.err ? `<p class="err">${esc(sync.err)}</p>` : ''}<div class="acts"><button class="btn ghost sm" data-a="logout">Se déconnecter</button></div></div>`;
-  return `<div class="card"><h3>☁️ ${welcomeMode ? 'Déjà des progrès sur un autre appareil ?' : 'Synchroniser les progrès (option)'}</h3><p class="small muted">Connectez-vous avec votre compte Firebase familial (le même que Leo English / Dar El Kouhen) pour retrouver vos profils sur Android, iPhone et iPad.</p>
-  <form class="form" data-f="login"><label>E-mail</label><input class="field" id="l-mail" type="email" autocomplete="username" autocapitalize="off"><label>Mot de passe</label><input class="field" id="l-pw" type="password" autocomplete="current-password">
-  ${sync.err ? `<p class="err">${esc(sync.err)}</p>` : ''}<button class="btn ghost wide" style="margin-top:12px" type="submit"${sync.busy ? ' disabled' : ''}>${sync.busy ? 'Connexion…' : 'Se connecter'}</button></form></div>`;
+async function forgot() {
+  const el = document.getElementById('l-mail'), mail = el ? el.value.trim() : ''; sync.info = '';
+  if (!mail) { sync.err = 'Saisissez d’abord votre e-mail ci-dessus.'; return render(); }
+  st.mail = mail;
+  try { await sync.authM.sendPasswordResetEmail(sync.auth, mail); sync.err = ''; sync.info = 'E-mail de réinitialisation envoyé à ' + mail + ' (pensez à vérifier les spams).'; }
+  catch (e) { sync.err = authErr(e); }
+  render();
+}
+async function logout() {
+  if (!confirm('Se déconnecter ? Votre progression reste sauvegardée dans votre compte.')) return;
+  push();
+  try { await sync.authM.signOut(sync.auth); } catch (e) {}
+  data.profiles = data.profiles.filter(p => !p.uid); data.cur = null; save(); go(data.profiles.length ? 'pick' : 'welcome');
+}
+async function deleteAccount() {
+  const p = cur(); if (!p || !p.uid || !sync.user) return;
+  if (!confirm('Supprimer définitivement votre compte et toute votre progression ? Cette action est irréversible.')) return;
+  try {
+    await sync.fs.deleteDoc(uref(sync.user.uid)); if (sync.unsub) { sync.unsub(); sync.unsub = null; }
+    await sync.authM.deleteUser(sync.auth.currentUser);
+    data.profiles = data.profiles.filter(x => x.id !== p.id); data.cur = null; save(); toast('Compte supprimé'); go(data.profiles.length ? 'pick' : 'welcome');
+  } catch (e) { sync.err = authErr(e); render(); if (sync.user && !sync.unsub) listenUser(sync.user); }
+}
+function accountCard(p) {
+  if (p.uid) return `<div class="card"><h3>☁️ Compte</h3><p class="small muted">${esc(p.email || (sync.user && sync.user.email) || '')}</p>
+    <p class="small">${sync.user && sync.user.uid === p.uid ? (sync.ready ? '✔ Progression sauvegardée automatiquement' : 'Synchronisation…') : 'Hors ligne : la sauvegarde reprendra à la prochaine connexion.'}</p>
+    ${sync.err ? `<p class="err">${esc(sync.err)}</p>` : ''}<div class="acts"><button class="btn ghost sm" data-a="logout">Se déconnecter</button></div></div>`;
+  if (!accountsReady()) return `<div class="card"><h3>☁️ Compte</h3><p class="small muted">${accountsMsg()}</p></div>`;
+  return `<div class="card"><h3>☁️ Sauvegarder ma progression</h3><p class="small muted">Ce profil est enregistré uniquement sur cet appareil. Créez un compte pour le sauvegarder et le retrouver partout.</p>
+    <div class="acts"><button class="btn sm" data-a="savegrogress">Créer un compte</button><button class="btn ghost sm" data-a="gologin">Se connecter</button></div></div>`;
 }
 
 /* ---------- démarrage ---------- */
