@@ -6,7 +6,7 @@ const UMAP = {}; UNITS.forEach(u => UMAP[u.id] = u);
 const LESSONS = ['Vocabulaire', 'Grammaire', 'Situation', 'Dictée & oral'];
 const SKILLS = { vocab: 'Vocabulaire', grammar: 'Grammaire', listening: 'Compréhension orale', reading: 'Compréhension écrite', writing: 'Écriture & dictée', speaking: 'Expression orale' };
 const GOALS = [[15, 'Léger', '≈ 5 min'], [30, 'Régulier', '≈ 10 min'], [50, 'Sérieux', '≈ 15 min'], [80, 'Intensif', '≈ 25 min']];
-const DAY = 864e5, IV = [0, 1, 3, 7, 16, 35, 90], KEY = 'daily-english-v1', VERSION = '1.1';
+const DAY = 864e5, IV = [0, 1, 3, 7, 16, 35, 90], KEY = 'daily-english-v1', VERSION = '1.2';
 const $app = document.getElementById('app');
 
 /* ---------- utilitaires ---------- */
@@ -546,7 +546,7 @@ document.addEventListener('submit', e => {
 
 /* ---------- comptes utilisateurs (Firebase Authentication + Firestore) ----------
    Chaque compte a son propre document users/{uid}, lisible et modifiable par lui seul (règles Firestore). */
-const FB_CONFIG = null; // ← configuration du projet Firebase dédié « daily-english »
+const FB_CONFIG = { apiKey: 'AIzaSyBCxLo0hkf9U4RrTBjcg6cUBIC3ycvSDik', authDomain: 'daily-englis.firebaseapp.com', projectId: 'daily-englis', storageBucket: 'daily-englis.firebasestorage.app', messagingSenderId: '305470560557', appId: '1:305470560557:web:990e0163a90054e3049ba4' }; // projet Firebase dédié « daily-englis »
 const sync = { on: false, user: null, ready: false, lastJ: '', timer: null, err: '', info: '', busy: false, unsub: null, pendingName: null, link: null };
 const strip = p => { const { updatedAt, syncedAt, order, ...r } = p; return JSON.stringify(r); };
 const accProfile = () => sync.user ? data.profiles.find(p => p.uid === sync.user.uid) : null;
